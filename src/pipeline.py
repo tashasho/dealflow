@@ -15,7 +15,7 @@ from src.enrichment.website import extract_website_signals
 from src.enrichment.crunchbase import enrich_crunchbase
 from src.enrichment.apollo import enrich_contacts
 from src.storage.airtable import sync_to_airtable
-from src.models import Deal, DealPriority, ScoredDeal
+from src.models import Deal, DealPriority, DealSource, ScoredDeal
 from src.notifications.slack import post_deal_to_slack
 from src.scoring.scorer import score_deal
 from src.sourcing.github_trending import source_github
@@ -229,6 +229,11 @@ async def run_pipeline(
                 enriched.append(deal)
 
             # --- 3. SCORE ---
+            if Config.MAX_SCORED and len(enriched) > Config.MAX_SCORED:
+                # General-news sources go last so real startup sources get scored first.
+                enriched.sort(key=lambda d: 1 if d.source == DealSource.HN_FRONTPAGE else 0)
+                console.print(f"[dim]  (scoring the first {Config.MAX_SCORED} of {len(enriched)} to stay within the LLM's free limit)[/]")
+                enriched = enriched[: Config.MAX_SCORED]
             console.print(f"\n[bold blue]🤖 Scoring {len(enriched)} deals…[/]")
             for i, deal in enumerate(enriched, 1):
                 console.print(f"  [{i}/{len(enriched)}] {deal.startup_name}…", end=" ")
@@ -238,6 +243,12 @@ async def run_pipeline(
                     console.print(f"[bold]{result.total_score}/100[/]")
                 except Exception as e:
                     console.print(f"[red]Error: {e}[/]")
+
+            if enriched and not scored:
+                raise RuntimeError(
+                    "Every scoring call failed (see errors above). Check the LLM key, credits "
+                    "or rate limit. Nothing was posted."
+                )
 
             # --- 4. STORE (early so dedup state captures everything we scored) ---
             console.print(f"\n[bold blue]💾 Storing {len(scored)} scored deals…[/]")
@@ -271,7 +282,9 @@ async def run_pipeline(
                 "\n[yellow]No fresh picks today — pulling top unposted from past runs[/]"
             )
             backfill_n = max(3, Config.SCORE_THRESHOLD // 10)  # ~3-8 items
-            to_post = db.get_top_unposted(limit=backfill_n, min_score=0)
+            # Only backfill deals that were actually scored at or above the bar; a 0 means
+            # scoring failed, and those were landing in #dealflow as noise.
+            to_post = db.get_top_unposted(limit=backfill_n, min_score=threshold)
             if not to_post:
                 console.print("[dim]Nothing in the backlog either. Channel stays quiet today.[/]")
 

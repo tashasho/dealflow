@@ -17,7 +17,7 @@ class Config:
 
     # --- Required ---
     # OpenRouter is the default LLM provider (OpenAI-compatible).
-    OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
+    OPENROUTER_API_KEY: str = os.getenv("LLM_API_KEY") or os.getenv("OPENROUTER_API_KEY", "")
     # GEMINI_API_KEY kept as fallback for older deploys.
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     SLACK_WEBHOOK_URL: str = os.getenv("SLACK_WEBHOOK_URL", "")
@@ -28,6 +28,8 @@ class Config:
     # --- Optional ---
     GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
     SCORE_THRESHOLD: int = int(os.getenv("SCORE_THRESHOLD", "75"))
+    # Cap on LLM scoring calls per run (0 = no cap). Keeps a free LLM tier within its daily limit.
+    MAX_SCORED: int = int(os.getenv("MAX_SCORED", "0") or 0)
 
     # --- Sourcing APIs ---
     PHANTOMBUSTER_API_KEY: str = os.getenv("PHANTOMBUSTER_API_KEY", "")

@@ -7,7 +7,9 @@ Gemini, Llama, etc. — model selection is just OPENROUTER_MODEL.
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
 from typing import Optional
 
 from openai import OpenAI
@@ -164,6 +166,30 @@ def _parse_score_response(text: str) -> Optional[dict]:
     return None
 
 
+_last_call = 0.0
+
+
+def _create_paced(client: OpenAI, **kwargs):
+    """Space calls out (LLM_MIN_INTERVAL seconds) and retry once on a rate limit.
+
+    GitHub Models' free tier allows about 15 requests a minute.
+    """
+    global _last_call
+    gap = float(os.getenv("LLM_MIN_INTERVAL", "0") or 0)
+    wait = _last_call + gap - time.time()
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        _last_call = time.time()
+        return client.chat.completions.create(**kwargs)
+    except Exception as e:
+        if "429" in str(e) or "rate" in str(e).lower():
+            time.sleep(30)
+            _last_call = time.time()
+            return client.chat.completions.create(**kwargs)
+        raise
+
+
 async def score_deal(deal: Deal) -> ScoredDeal:
     """
     Score a deal using Gemini AI against the enterprise AI scorecard.
@@ -180,13 +206,14 @@ async def score_deal(deal: Deal) -> ScoredDeal:
 
     client = OpenAI(
         api_key=Config.OPENROUTER_API_KEY,
-        base_url="https://openrouter.ai/api/v1",
+        base_url=os.getenv("LLM_BASE_URL") or "https://openrouter.ai/api/v1",
         default_headers={
             "HTTP-Referer": "https://github.com/tashasho/dealflow",
             "X-Title": "dealflow",
         },
     )
-    completion = client.chat.completions.create(
+    completion = _create_paced(
+        client,
         model=Config.OPENROUTER_MODEL,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=600,
