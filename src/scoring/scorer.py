@@ -15,6 +15,7 @@ from typing import Optional
 from openai import OpenAI
 
 from src.config import Config
+from src.scoring import llm_http
 from src.models import Deal, DealPriority, ScoreBreakdown, ScoredDeal
 
 
@@ -179,15 +180,9 @@ def _create_paced(client: OpenAI, **kwargs):
     wait = _last_call + gap - time.time()
     if wait > 0:
         time.sleep(wait)
-    try:
-        _last_call = time.time()
-        return client.chat.completions.create(**kwargs)
-    except Exception as e:
-        if "429" in str(e) or "rate" in str(e).lower():
-            time.sleep(30)
-            _last_call = time.time()
-            return client.chat.completions.create(**kwargs)
-        raise
+    _last_call = time.time()
+    # Plain HTTP instead of the SDK: GitHub Models' reply came back from the SDK as a bare string.
+    return llm_http.completion(title="dealflow", **kwargs)
 
 
 async def score_deal(deal: Deal) -> ScoredDeal:
