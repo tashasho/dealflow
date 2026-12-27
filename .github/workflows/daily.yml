@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: write
-  models: read
 
 jobs:
   pipeline:
@@ -38,16 +37,18 @@ jobs:
       - name: Run pipeline
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          # Free LLM via GitHub Models (OpenRouter credits ran out on Dec 25).
-          # To go back to OpenRouter, set repo variable LLM_BASE_URL=https://openrouter.ai/api/v1
-          LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://models.github.ai/inference' }}
-          LLM_API_KEY: ${{ vars.LLM_BASE_URL && secrets.OPENROUTER_API_KEY || secrets.GITHUB_TOKEN }}
-          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'openai/gpt-4o-mini' }}
+          # GitHub Models was retired on July 30, 2026, so it only answered "OK".
+          # OpenRouter's free models router costs nothing (about 50 requests a day,
+          # 1,000 once $10 of credit has ever been bought). Set repo variable LLM_MODEL
+          # to a paid model id to use credits instead.
+          LLM_BASE_URL: https://openrouter.ai/api/v1
+          LLM_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.LLM_MODEL || 'openrouter/free' }}
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL: ${{ vars.SLACK_CHANNEL || 'C0B3HUF3LRJ' }}
           GITHUB_TOKEN: ${{ secrets.DEALFLOW_GITHUB_TOKEN }}
-          LLM_MIN_INTERVAL: '4.5'
-          MAX_SCORED: ${{ vars.MAX_SCORED || '40' }}
+          LLM_MIN_INTERVAL: '3.5'
+          MAX_SCORED: ${{ vars.MAX_SCORED || '25' }}
           SCORE_THRESHOLD: ${{ vars.SCORE_THRESHOLD || '75' }}
         run: |
           ARGS=""
